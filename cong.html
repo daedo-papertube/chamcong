@@ -1,0 +1,29 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#2b33ad"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><link rel="stylesheet" href="app.css"><title>Màn hình cổng</title></head><body>
+<div class="wrap gate"><h1>Quét mã để chấm công</h1><canvas id="qr" width="300" height="300"></canvas>
+<div class="t" id="clock">--:--:--</div><p class="muted" id="st">Đang lấy mã…</p><button class="btn sm" id="out">Thoát</button></div>
+<script src="config.js"></script><script src="api.js"></script><script src="ui.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script>
+(function(){
+var s=Ui.guard(['cong','quanly']); if(!s)return;
+var $=Ui.$, code='', endAt=0, loading=false;
+$('#out').onclick=function(){Api.logout();location.href='index.html';};
+try{if(navigator.wakeLock){var wl=function(){navigator.wakeLock.request('screen').catch(function(){});};wl();document.addEventListener('visibilitychange',function(){if(!document.hidden)wl();});}}catch(e){}
+function draw(text){
+  var c=$('#qr'),x=c.getContext('2d'); if(!window.qrcode){x.fillStyle='#fff';x.fillRect(0,0,300,300);return;}
+  var q=qrcode(0,'M'); q.addData(text); q.make(); var n=q.getModuleCount(),z=Math.floor(300/n),o=Math.floor((300-n*z)/2);
+  x.fillStyle='#fff';x.fillRect(0,0,300,300);x.fillStyle='#000';
+  for(var r=0;r<n;r++)for(var k=0;k<n;k++)if(q.isDark(r,k))x.fillRect(o+k*z,o+r*z,z,z);
+}
+function load(){
+  if(loading)return; loading=true;
+  Api.call('maQR').then(function(d){code=d.code;endAt=Date.now()+d.conLai*1000;draw(code);$('#st').textContent='Mã tự đổi sau mỗi '+(s.qrGiay||45)+' giây';loading=false;},
+   function(e){$('#st').textContent=Ui.err(e);loading=false;});
+}
+setInterval(function(){
+  var d=new Date(); $('#clock').textContent=Ui.pad(d.getHours())+':'+Ui.pad(d.getMinutes())+':'+Ui.pad(d.getSeconds());
+  if(!code||Date.now()>endAt-4000)load();
+},1000);
+load();
+})();
+</script></body></html>

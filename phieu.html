@@ -1,0 +1,23 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#2b33ad"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><link rel="stylesheet" href="app.css"><title>Phiếu</title></head><body>
+<div class="wrap"><p class="muted" id="m">Đang mở phiếu…</p></div>
+<script src="config.js"></script><script src="api.js"></script><script src="ui.js"></script>
+<script>
+(function(){
+if(!Ui.guard(['quanly','totruong','congnhan']))return;
+var t=(new URLSearchParams(location.search).get('t')||'cat'); if(['cat','cuon','duyet'].indexOf(t)<0)t='cat';
+var KEY='sx:html:'+t, shown=false;
+function open(html){
+  if(shown)return; shown=true;
+  var inject='<script src="config.js"><\/script><script src="api.js"><\/script>';
+  html=html.replace(/<head>/i,'<head><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'+inject);
+  html=html.replace(/<body[^>]*>/i,function(m){return m+'<a class="home" href="index.html" style="position:fixed;right:12px;bottom:84px;z-index:50;background:#2b33ad;color:#fff;padding:10px 14px;border-radius:999px;font:600 14px system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.3)">Trang chính</a>';});
+  document.open(); document.write(html); document.close();
+}
+var cached=null; try{cached=localStorage.getItem(KEY);}catch(e){}
+if(cached) open(cached);
+Api.call('giaoDien',[t]).then(function(html){
+  try{localStorage.setItem(KEY,html);}catch(e){}
+  open(html);
+},function(e){ if(!shown)document.getElementById('m').textContent=Ui.err(e); });
+})();
+</script></body></html>

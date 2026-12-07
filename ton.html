@@ -1,0 +1,27 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#2b33ad"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><link rel="stylesheet" href="app.css"><title>Tồn lô</title></head><body>
+<div class="wrap"><div class="top"><h1>Tồn lô cuốn – cắt</h1><a class="btn sm" href="index.html" style="display:inline-flex;align-items:center;text-decoration:none">Trang chính</a></div>
+<div class="card"><div class="row"><label>Hiển thị<select id="f"><option>Chưa cắt hết</option><option>Tất cả</option><option>Đã cắt hết</option><option>Cắt vượt số ống</option><option>Dư quá 10 ngày</option></select></label><label>Lọc theo màu<input id="q" placeholder="gõ một phần tên màu"></label></div>
+<p class="muted small" id="sum">Đang tải…</p><div class="scroll"><table class="tbl" id="t"></table></div></div></div>
+<script src="config.js"></script><script src="api.js"></script><script src="ui.js"></script>
+<script>
+(function(){
+if(!Ui.guard(['quanly','totruong','congnhan']))return;
+var $=Ui.$, esc=Ui.esc, data=[];
+function fold(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').toLowerCase();}
+function show(){
+  var f=$('#f').value,q=fold($('#q').value);
+  var rows=data.filter(function(r){
+    if(q&&fold(r.color).indexOf(q)<0)return false;
+    if(f==='Chưa cắt hết')return r.st==='Chưa cắt'||r.st==='Đang cắt, còn dư'||r.st==='Dư quá 10 ngày';
+    if(f==='Tất cả')return true; return r.st===f;
+  });
+  var left=rows.reduce(function(a,r){return a+(r.left>0&&!r.closed?r.left:0);},0);
+  $('#sum').textContent=rows.length+' lô · ống còn dư: '+left;
+  $('#t').innerHTML='<tr><th>Ngày cuốn</th><th>Máy</th><th>Xe</th><th>Màu</th><th>Cuốn</th><th>Cắt</th><th>Dư</th><th>Tình trạng</th></tr>'
+   +rows.map(function(r){var c=r.st==='Dư quá 10 ngày'||r.st==='Cắt vượt số ống'?'bad':(r.st==='Đã cắt hết'?'good':'warn');
+     return '<tr><td>'+esc(Ui.dm(r.date))+'</td><td>'+esc(r.machine)+'</td><td>'+esc(r.xe)+'</td><td>'+esc(r.color)+'</td><td>'+r.ong+'</td><td>'+r.cut+'</td><td>'+r.left+'</td><td class="'+c+'">'+esc(r.st)+(r.left>0&&r.days>0?' · '+r.days+' ngày':'')+'</td></tr>';}).join('');
+}
+$('#f').onchange=show; $('#q').oninput=show;
+Api.call('tonKho').then(function(d){data=d;show();},function(e){$('#sum').textContent=Ui.err(e);});
+})();
+</script></body></html>

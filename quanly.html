@@ -1,0 +1,97 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#2b33ad"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="stylesheet" href="app.css"><title>Xếp ca và chấm công</title></head><body>
+<div class="wrap"><div class="top"><h1 id="ttl">Xếp ca</h1><a class="btn sm" href="index.html" style="display:inline-flex;align-items:center;text-decoration:none">Trang chính</a></div>
+<div class="tabs" id="tabs"><button class="btn on" data-t="xep">Xếp ca theo tuần</button><button class="btn" data-t="cong">Chấm công</button></div>
+<div class="card" id="xep">
+ <div class="row"><button class="btn sm" id="pv">‹ Tuần trước</button><label>Tuần bắt đầu từ thứ Hai<input type="date" id="wk"></label><button class="btn sm" id="nx">Tuần sau ›</button></div>
+ <div class="row"><button class="btn sm" id="cp">Chép ca tuần trước sang tuần này</button><span class="muted small" id="xs"></span></div>
+ <div class="scroll"><table class="tbl" id="tx"></table></div>
+ <button class="btn primary" id="sv">Lưu xếp ca</button>
+</div>
+<div class="card" id="cong" hidden>
+ <div class="row"><label>Từ ngày<input type="date" id="d1"></label><label>Đến ngày<input type="date" id="d2"></label><button class="btn" id="ld">Xem</button><button class="btn primary" id="ad">+ Thêm dòng công</button></div>
+ <label>Lọc theo tên hoặc mã<input id="fq"></label>
+ <p class="muted small" id="cs"></p><div class="scroll"><table class="tbl" id="tc"></table></div>
+</div>
+<dialog id="dg"><form method="dialog" id="fm"><h2 id="dt">Sửa công</h2>
+ <label>Nhân viên (mã)<input id="e_ma" list="dl" autocomplete="off"></label><datalist id="dl"></datalist>
+ <label>Ngày công<input type="date" id="e_ngay"></label><label>Ca<select id="e_ca"></select></label>
+ <label>Giờ vào<input type="datetime-local" id="e_vao"></label><label>Giờ ra<input type="datetime-local" id="e_ra"></label>
+ <label>Lý do sửa (bắt buộc)<textarea id="e_ly"></textarea></label><p class="bad" id="e_err" hidden></p>
+ <div class="row"><button class="btn primary" id="e_ok" type="button">Lưu</button><button class="btn danger" id="e_del" type="button">Xóa dòng</button><button class="btn" id="e_x" type="button">Đóng</button></div></form></dialog>
+</div>
+<script src="config.js"></script><script src="api.js"></script><script src="ui.js"></script>
+<script>
+(function(){
+var s=Ui.guard(['quanly','totruong']); if(!s)return;
+var $=Ui.$, esc=Ui.esc, isQL=s.user.vaiTro==='quanly', CA=s.ca||[], NV=[], map={}, week=Ui.monday(Ui.today()), rows=[], editRow=0;
+if(!isQL){$('#tabs').hidden=true;}
+$('#ttl').textContent=isQL?'Xếp ca và chấm công':'Xếp ca – tổ '+s.user.to;
+document.querySelectorAll('#tabs button').forEach(function(b){b.onclick=function(){
+  document.querySelectorAll('#tabs button').forEach(function(x){x.classList.toggle('on',x===b);});
+  $('#xep').hidden=b.dataset.t!=='xep'; $('#cong').hidden=b.dataset.t!=='cong'; if(b.dataset.t==='cong')loadCong();};});
+/* ---- xếp ca ---- */
+function days(){var a=[];for(var i=0;i<7;i++)a.push(Ui.addDay(week,i));return a;}
+function loadXep(){
+  $('#wk').value=week; $('#tx').innerHTML=''; $('#xs').textContent='Đang tải…';
+  Api.call('dsXepCa',[week]).then(function(d){
+    NV=d.nv; CA=d.ca||CA; map={}; d.xep.forEach(function(x){map[x.ngay+'|'+x.ma]=x.ca;});
+    var ds=days(), opt=function(v){return '<option value="">—</option>'+CA.map(function(c){return '<option'+(c===v?' selected':'')+'>'+esc(c)+'</option>';}).join('');};
+    var h='<tr><th>Nhân viên</th>'+ds.map(function(x){return '<th>'+Ui.wd(x)+' '+Ui.dm(x)+'</th>';}).join('')+'</tr>';
+    NV.forEach(function(n){h+='<tr><td><b>'+esc(n.ten)+'</b><br><span class="muted small">'+esc(n.ma)+'</span></td>'+ds.map(function(x){var k=x+'|'+n.ma;return '<td><select data-k="'+k+'" data-o="'+esc(map[k]||'')+'">'+opt(map[k])+'</select></td>';}).join('')+'</tr>';});
+    $('#tx').innerHTML=h; $('#xs').textContent=NV.length+' người';
+    $('#tx').querySelectorAll('select').forEach(function(e){e.onchange=function(){e.parentNode.classList.toggle('chg',e.value!==e.dataset.o);};});
+  },function(e){$('#xs').textContent=Ui.err(e);});
+}
+$('#wk').onchange=function(){week=Ui.monday(this.value||Ui.today());loadXep();};
+$('#pv').onclick=function(){week=Ui.addDay(week,-7);loadXep();};
+$('#nx').onclick=function(){week=Ui.addDay(week,7);loadXep();};
+$('#cp').onclick=function(){
+  var prev=Ui.addDay(week,-7);
+  Api.call('dsXepCa',[prev]).then(function(d){
+    var m={};d.xep.forEach(function(x){m[x.ngay+'|'+x.ma]=x.ca;});
+    var n=0;$('#tx').querySelectorAll('select').forEach(function(e){
+      var k=e.dataset.k.split('|'),old=Ui.addDay(k[0],-7)+'|'+k[1];
+      if(m[old]&&!e.value){e.value=m[old];e.parentNode.classList.add('chg');n++;}
+    });
+    Ui.toast('Đã chép '+n+' ô. Xem lại rồi bấm Lưu.');
+  },function(e){Ui.toast(Ui.err(e));});
+};
+$('#sv').onclick=function(){
+  var ch=[];$('#tx').querySelectorAll('select').forEach(function(e){if(e.value!==e.dataset.o){var k=e.dataset.k.split('|');ch.push({ngay:k[0],ma:k[1],ca:e.value});}});
+  if(!ch.length){Ui.toast('Chưa có thay đổi nào.');return;}
+  var b=$('#sv');b.disabled=true;
+  Api.call('luuXepCa',[ch]).then(function(){Ui.toast('Đã lưu '+ch.length+' thay đổi.');b.disabled=false;loadXep();},function(e){Ui.toast(Ui.err(e));b.disabled=false;});
+};
+/* ---- chấm công ---- */
+$('#d2').value=Ui.today(); $('#d1').value=Ui.addDay(Ui.today(),-6);
+function loadCong(){
+  $('#cs').textContent='Đang tải…';
+  Api.call('dsCong',[$('#d1').value,$('#d2').value]).then(function(d){rows=d.sort(function(a,b){return a.ngay<b.ngay?1:a.ngay>b.ngay?-1:(a.vao||a.ra)<(b.vao||b.ra)?1:-1;});showCong();},function(e){$('#cs').textContent=Ui.err(e);});
+  if(!NV.length)Api.call('dsXepCa',[week]).then(function(d){NV=d.nv;$('#dl').innerHTML=NV.map(function(n){return '<option value="'+esc(n.ma)+'">'+esc(n.ten)+'</option>';}).join('');},function(){});
+}
+function fold(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').toLowerCase();}
+function showCong(){
+  var q=fold($('#fq').value), list=rows.filter(function(r){return !q||fold(r.ten+' '+r.ma).indexOf(q)>=0;});
+  $('#cs').textContent=list.length+' dòng';
+  $('#tc').innerHTML='<tr><th>Ngày</th><th>Nhân viên</th><th>Ca</th><th>Vào</th><th>Ra</th><th>Giờ</th><th>Ghi chú</th><th></th></tr>'
+   +list.map(function(r){var i=rows.indexOf(r);return '<tr><td>'+Ui.dm(r.ngay)+'</td><td>'+esc(r.ten)+'<br><span class="muted small">'+esc(r.ma)+'</span></td><td class="small">'+esc(r.ca)+'</td><td>'+Ui.hm(r.vao)+'</td><td>'+Ui.hm(r.ra)+'</td><td>'+esc(r.gio)+'</td><td class="small">'+esc(r.ghiChu)+'</td><td><button class="btn sm" data-i="'+i+'">Sửa</button></td></tr>';}).join('');
+  $('#tc').querySelectorAll('button').forEach(function(b){b.onclick=function(){openEdit(rows[+b.dataset.i]);};});
+}
+$('#ld').onclick=loadCong; $('#fq').oninput=showCong; $('#ad').onclick=function(){openEdit(null);};
+function openEdit(r){
+  editRow=r?r.row:0; $('#dt').textContent=r?'Sửa dòng công':'Thêm dòng công';
+  $('#e_ca').innerHTML='<option value="">(chưa xếp ca)</option>'+CA.map(function(c){return '<option>'+esc(c)+'</option>';}).join('');
+  $('#e_ma').value=r?r.ma:''; $('#e_ma').disabled=!!r; $('#e_ngay').value=r?r.ngay:Ui.today(); $('#e_ca').value=r?r.ca:'';
+  $('#e_vao').value=r&&r.vao?r.vao.slice(0,16).replace(' ','T'):''; $('#e_ra').value=r&&r.ra?r.ra.slice(0,16).replace(' ','T'):'';
+  $('#e_ly').value=''; $('#e_err').hidden=true; $('#e_del').hidden=!r; $('#dg').showModal();
+}
+$('#e_x').onclick=function(){$('#dg').close();};
+function save(xoa){
+  var o={row:editRow,ma:$('#e_ma').value.trim(),ngay:$('#e_ngay').value,ca:$('#e_ca').value,vao:$('#e_vao').value,ra:$('#e_ra').value,lyDo:$('#e_ly').value,xoa:!!xoa};
+  Api.call('suaCong',[o]).then(function(){$('#dg').close();Ui.toast(xoa?'Đã xóa dòng.':'Đã lưu.');loadCong();},function(e){var p=$('#e_err');p.textContent=Ui.err(e);p.hidden=false;});
+}
+$('#e_ok').onclick=function(){save(false);};
+$('#e_del').onclick=function(){if(confirm('Xóa dòng công này? Việc xóa được ghi vào Nhật ký sửa công.'))save(true);};
+loadXep();
+})();
+</script></body></html>

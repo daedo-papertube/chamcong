@@ -1,0 +1,82 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#2b33ad"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><link rel="stylesheet" href="app.css"><title>Sản xuất và chấm công</title></head><body>
+<div class="wrap" id="app"></div>
+<script src="config.js"></script><script src="api.js"></script><script src="ui.js"></script>
+<script>
+(function(){
+var $=Ui.$, esc=Ui.esc, app=$('#app'), jsqrLoaded=false;
+function route(){var s=Api.load(); if(!s||!s.user) return login(); if(s.user.vaiTro==='cong'){location.replace('cong.html');return;} home(s);}
+function login(){
+  app.innerHTML='<div class="card"><h1>Đăng nhập</h1><p class="muted">Nhập mã nhân viên và PIN của bạn.</p>'
+   +'<label>Mã nhân viên<input id="ma" inputmode="text" autocomplete="username" autocapitalize="characters"></label>'
+   +'<label>PIN<input id="pin" type="password" inputmode="numeric" autocomplete="current-password"></label>'
+   +'<p class="bad" id="e" hidden></p><button class="btn primary" id="go">Vào</button></div>';
+  function go(){var b=$('#go'),e=$('#e');e.hidden=true;b.disabled=true;b.textContent='Đang kiểm tra…';
+    Api.login($('#ma').value,$('#pin').value).then(route,function(x){e.textContent=Ui.err(x);e.hidden=false;b.disabled=false;b.textContent='Vào';});}
+  $('#go').onclick=go; $('#pin').onkeydown=function(ev){if(ev.key==='Enter')go();};
+}
+function home(s){
+  var u=s.user, t=[];
+  t.push('<button class="tile main" id="scan">Quét QR chấm công<small>Vào ca và ra ca</small></button>');
+  if(u.to==='Cuốn'||u.vaiTro==='quanly') t.push('<a class="tile" href="phieu.html?t=cuon">Phiếu cuốn<small>Nhập sản lượng tổ cuốn</small></a>');
+  if(u.to==='Cắt'||u.vaiTro==='quanly') t.push('<a class="tile" href="phieu.html?t=cat">Phiếu cắt<small>Nhập sản lượng tổ cắt</small></a>');
+  t.push('<a class="tile" href="phieu.html?t=duyet">Duyệt phiếu cắt<small>Dành cho trưởng ca</small></a>');
+  t.push('<a class="tile" href="ton.html">Tồn lô<small>Ống cuốn chưa cắt hết</small></a>');
+  if(u.vaiTro==='quanly'||u.vaiTro==='totruong') t.push('<a class="tile" href="quanly.html">'+(u.vaiTro==='quanly'?'Xếp ca và sửa công':'Xếp ca tổ mình')+'<small>Theo tuần</small></a>');
+  app.innerHTML='<div class="top"><div><h1>Xin chào, '+esc(u.ten)+'</h1><span class="muted small">Mã '+esc(u.ma)+' · '+esc(u.to)+'</span></div><button class="btn sm" id="out">Thoát</button></div>'
+   +'<div class="tiles">'+t.join('')+'</div>'
+   +'<div class="card"><h2>Công của tôi</h2><div id="cong" class="muted">Đang tải…</div></div>'
+   +'<div class="card"><h2>Đổi PIN</h2><div class="row"><label>PIN hiện tại<input id="p0" type="password" inputmode="numeric"></label><label>PIN mới (4–8 số)<input id="p1" type="password" inputmode="numeric"></label><button class="btn" id="dp">Đổi PIN</button></div></div>';
+  $('#out').onclick=function(){Api.logout();route();};
+  $('#scan').onclick=scan;
+  $('#dp').onclick=function(){Api.call('doiPin',[$('#p0').value,$('#p1').value]).then(function(d){var c=Api.load();c.token=d.token;Api.save(c);$('#p0').value=$('#p1').value='';Ui.toast('Đã đổi PIN.');},function(e){Ui.toast(Ui.err(e));});};
+  Api.call('congCuaToi').then(function(d){
+    var h='';
+    if(d.xep.length){h+='<p class="small"><b>Ca sắp tới:</b> '+d.xep.sort(function(a,b){return a.ngay<b.ngay?-1:1;}).map(function(x){return Ui.wd(x.ngay)+' '+Ui.dm(x.ngay)+' · '+esc(x.ca);}).join('<br>')+'</p>';}
+    else h+='<p class="small muted">Chưa có ca nào được xếp trong 7 ngày tới.</p>';
+    if(d.cong.length){h+='<div class="scroll"><table class="tbl"><tr><th>Ngày</th><th>Ca</th><th>Vào</th><th>Ra</th><th>Giờ</th><th>Ghi chú</th></tr>'+d.cong.sort(function(a,b){return a.ngay<b.ngay?1:-1;}).map(function(r){return '<tr><td>'+Ui.dm(r.ngay)+'</td><td>'+esc(r.ca)+'</td><td>'+Ui.hm(r.vao)+'</td><td>'+Ui.hm(r.ra)+'</td><td>'+esc(r.gio)+'</td><td class="small">'+esc(r.ghiChu)+'</td></tr>';}).join('')+'</table></div>';}
+    else h+='<p class="small muted">14 ngày qua chưa có dòng chấm công.</p>';
+    $('#cong').innerHTML=h;
+  },function(e){$('#cong').textContent=Ui.err(e);});
+}
+function loadJsqr(cb){
+  if(window.jsQR) return cb(true);
+  var s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+  s.onload=function(){cb(!!window.jsQR);}; s.onerror=function(){cb(false);}; document.head.appendChild(s);
+}
+function scan(){
+  var ov=document.createElement('div'); ov.className='scan';
+  ov.innerHTML='<video playsinline muted></video><div class="bar"><div id="msg" class="result">Đưa camera vào mã QR ở màn hình cổng</div>'
+   +'<div class="row"><label>Camera không dùng được? Gõ mã dưới mã QR<input id="man" autocomplete="off"></label><button class="btn" id="mgo">Gửi mã</button></div><button class="btn" id="close">Đóng</button></div>';
+  document.body.appendChild(ov);
+  var v=$('video',ov), msg=$('#msg',ov), stream=null, busy=false, alive=true;
+  function stop(){alive=false;if(stream)stream.getTracks().forEach(function(t){t.stop();});ov.remove();}
+  $('#close',ov).onclick=stop;
+  function send(code){
+    if(busy)return; busy=true; msg.className='result'; msg.textContent='Đang ghi…';
+    Api.call('chamCong',[code]).then(function(d){
+      var ok=d.kq==='vao'||d.kq==='ra'; msg.className='result '+(ok?'ok':(d.kq==='thieuvao'?'':'no')); msg.textContent=d.msg;
+      if(navigator.vibrate)navigator.vibrate(ok?120:[80,60,80]);
+      if(stream)stream.getTracks().forEach(function(t){t.stop();}); alive=false; $('#close',ov).textContent='Xong';
+    },function(e){msg.className='result no';msg.textContent=Ui.err(e);busy=false;alive=alive&&!!stream;if(stream&&!e.auth)setTimeout(function(){busy=false;tick();},1800);});
+  }
+  $('#mgo',ov).onclick=function(){var c=$('#man',ov).value.trim();if(c)send(c);};
+  loadJsqr(function(ok){
+    if(!ok||!navigator.mediaDevices){msg.textContent='Không mở được camera. Hãy gõ mã vào ô bên dưới.';return;}
+    navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}).then(function(st){
+      stream=st; v.srcObject=st; v.play(); tick();
+    },function(){msg.textContent='Chưa cho phép dùng camera. Hãy cho phép camera trong cài đặt, hoặc gõ mã vào ô bên dưới.';});
+  });
+  var cv=document.createElement('canvas'), cx=cv.getContext('2d',{willReadFrequently:true});
+  function tick(){
+    if(!alive||busy)return;
+    if(v.readyState>=2&&v.videoWidth){
+      var w=Math.min(640,v.videoWidth), h=Math.round(w*v.videoHeight/v.videoWidth); cv.width=w; cv.height=h; cx.drawImage(v,0,0,w,h);
+      var r=window.jsQR(cx.getImageData(0,0,w,h).data,w,h);
+      if(r&&r.data){send(r.data);return;}
+    }
+    setTimeout(tick,150);
+  }
+}
+route();
+})();
+</script></body></html>
